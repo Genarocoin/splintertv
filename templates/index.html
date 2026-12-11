@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Splinter TV - Inicio{% endblock %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+    <p style="color:#888;">📆 Hoy es <strong style="color:#e94560;">{{ dia_hoy }}</strong>, {{ fecha_hoy }}</p>
+
+    {% if error %}<div class="alert alert-warning">{{ error }}</div>{% endif %}
+
+    <!-- 🎬 CONTINUAR VIENDO -->
+    <h2 style="color:#e94560; font-size:1.6rem; margin:2rem 0 1.2rem; font-weight:bold;">
+        🎬 Continuar viendo
+    </h2>
+    <div id="continuarContainer">
+        <p class="text-muted">Cargando...</p>
+    </div>
+
+    {% if emitidos_hoy %}
+    <h2 style="color:#e94560; font-size:1.6rem; margin:2rem 0 1.2rem; font-weight:bold;">
+        🔥 Emitidos hoy <span style="color:#888; font-size:1rem; font-weight:normal;">({{ emitidos_hoy|length }})</span>
+    </h2>
+    <div class="row">
+        {% for anime in emitidos_hoy %}
+        <div class="col-lg-2 col-md-3 col-sm-4 col-6 mb-4">
+            <a href="/ver/{{ anime.id }}" class="anime-card">
+                <button class="fav-btn" data-anime-id="{{ anime.id }}"
+                        onclick="event.preventDefault(); event.stopPropagation(); toggleFavorito('{{ anime.id }}','{{ anime.title|replace("'","\\'") }}','{{ anime.poster }}');">🤍</button>
+                <div class="position-relative">
+                    <img src="{{ anime.poster }}" alt="{{ anime.title }}" loading="lazy"
+                         onerror="this.src='https://via.placeholder.com/200x280/2a2a4e/ffffff?text={{ anime.title[:15] }}'">
+                    <span class="status-badge emitido">{{ anime.ep_status }}</span>
+                </div>
+                <div class="card-body">
+                    <span class="type-badge">{{ anime.type }}</span>
+                    <p class="title mb-0">{{ anime.title }}</p>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if programados_hoy %}
+    <h2 style="color:#e94560; font-size:1.6rem; margin:2rem 0 1.2rem; font-weight:bold;">
+        📅 Se estrenan hoy ({{ dia_hoy }}) <span style="color:#888; font-size:1rem; font-weight:normal;">({{ programados_hoy|length }})</span>
+    </h2>
+    <div class="row">
+        {% for anime in programados_hoy %}
+        <div class="col-lg-2 col-md-3 col-sm-4 col-6 mb-4">
+            <a href="/ver/{{ anime.id }}" class="anime-card">
+                <button class="fav-btn" data-anime-id="{{ anime.id }}"
+                        onclick="event.preventDefault(); event.stopPropagation(); toggleFavorito('{{ anime.id }}','{{ anime.title|replace("'","\\'") }}','{{ anime.poster }}');">🤍</button>
+                <div class="position-relative">
+                    <img src="{{ anime.poster }}" alt="{{ anime.title }}" loading="lazy"
+                         onerror="this.src='https://via.placeholder.com/200x280/2a2a4e/ffffff?text={{ anime.title[:15] }}'">
+                    <span class="status-badge {{ anime.ep_status|lower }}">{{ anime.ep_status }}</span>
+                </div>
+                <div class="card-body">
+                    <span class="type-badge">{{ anime.type }}</span>
+                    <p class="title mb-0">{{ anime.title }}</p>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if not emitidos_hoy and not programados_hoy and fallback %}
+    <h2 style="color:#e94560; font-size:1.6rem; margin:2rem 0 1.2rem; font-weight:bold;">
+        🆕 Últimos animes del catálogo
+    </h2>
+    <div class="row">
+        {% for anime in fallback %}
+        <div class="col-lg-2 col-md-3 col-sm-4 col-6 mb-4">
+            <a href="/ver/{{ anime.id }}" class="anime-card">
+                <button class="fav-btn" data-anime-id="{{ anime.id }}"
+                        onclick="event.preventDefault(); event.stopPropagation(); toggleFavorito('{{ anime.id }}','{{ anime.title|replace("'","\\'") }}','{{ anime.poster }}');">🤍</button>
+                <img src="{{ anime.poster }}" alt="{{ anime.title }}" loading="lazy"
+                     onerror="this.src='https://via.placeholder.com/200x280/2a2a4e/ffffff?text={{ anime.title[:15] }}'">
+                <div class="card-body">
+                    <span class="type-badge">{{ anime.type }}</span>
+                    <p class="title mb-0">{{ anime.title }}</p>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if not emitidos_hoy and not programados_hoy and not fallback and not error %}
+    <div class="alert alert-info">No hay estrenos registrados para hoy.</div>
+    {% endif %}
+</div>
+{% endblock %}

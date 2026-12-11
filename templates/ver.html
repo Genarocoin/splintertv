@@ -1,0 +1,254 @@
+{% extends "base.html" %}
+{% block title %}{{ ctx.titulo }} - Splinter TV{% endblock %}
+
+{% block extra_css %}
+.card { background-color: rgba(255,255,255,0.05); border: none; }
+.player-container { position: relative; width: 100%; padding-bottom: 56.25%; background: #000; border-radius: 8px; overflow: hidden; }
+.player-frame { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+.btn-ep { background-color: rgba(255,255,255,0.1); border: 1px solid #e94560; color: #fff; position: relative; }
+.btn-ep:hover, .btn-ep.active { background-color: #e94560; color: #fff; }
+.btn-ep.visto::after {
+    content: '✓'; position: absolute; top: 1px; right: 4px;
+    font-size: 0.75rem; color: #7CFC00; font-weight: bold;
+}
+.scroll-eps { max-height: 320px; overflow-y: auto; }
+.poster-img { width: 100%; border-radius: 8px; }
+.server-btn { transition: all 0.2s; }
+.server-btn:hover { transform: scale(1.05); }
+.badge-embebible { background-color: #28a745; font-size: 0.7rem; }
+.btn-marcar-visto { background-color: #28a745; color: #fff; border: none; padding: 0.5rem 1rem; border-radius: 20px; cursor: pointer; }
+.btn-marcar-visto:hover { background-color: #20c95a; }
+.btn-marcar-visto.ya-visto { background-color: #6c757d; }
+#btnFavorito.activo { background-color: #e94560; color: #fff; border-color: #e94560; }
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid mt-3 mb-5">
+    {% if ctx.error %}<div class="alert alert-warning">{{ ctx.error }}</div>{% endif %}
+
+    <div class="row">
+        <div class="col-lg-8">
+            <h4 style="color:#e94560;">{{ ctx.titulo }}</h4>
+            {% if ctx.ep %}<h5 class="mb-3">Episodio {{ ctx.ep }}</h5>{% endif %}
+
+            {% if ctx.embed_url %}
+                {% if ctx.iframe_fallido %}
+                <div class="alert alert-warning">
+                    <strong>⚠️ {{ ctx.mensaje_iframe }}</strong><br>
+                    <a href="{{ ctx.embed_url }}" target="_blank" class="btn btn-sm btn-outline-light mt-2">
+                        Abrir servidor en pestaña nueva ↗
+                    </a>
+                </div>
+                {% else %}
+                <div class="player-container mb-2">
+                    <iframe class="player-frame" id="playerFrame"
+                            src="{{ ctx.embed_url }}"
+                            allowfullscreen
+                            allow="fullscreen; picture-in-picture; autoplay; encrypted-media"
+                            frameborder="0"
+                            referrerpolicy="no-referrer-when-downgrade">
+                    </iframe>
+                </div>
+                <p class="small text-muted">
+                    ¿No carga? <a href="{{ ctx.embed_url }}" target="_blank" class="text-info">Abrir en pestaña nueva ↗</a>
+                </p>
+                {% endif %}
+            {% else %}
+            <div class="card p-4 text-center mb-3">
+                <p class="mb-0 text-muted">Selecciona un servidor abajo.</p>
+            </div>
+            {% endif %}
+
+            <!-- Barra de acciones: FAVORITO + VISTO + PROGRESO -->
+            <div class="mb-3 d-flex gap-2 flex-wrap align-items-center">
+                <button id="btnFavorito" class="btn btn-outline-danger">🤍 Añadir a favoritos</button>
+                <button id="btnVisto" class="btn-marcar-visto" onclick="toggleVisto()">
+                    ✓ Marcar como visto
+                </button>
+                <button class="btn btn-outline-light btn-sm" onclick="guardarProgresoActual()">
+                    💾 Guardar progreso
+                </button>
+            </div>
+
+            {% if ctx.audios|length > 1 %}
+            <div class="mb-3">
+                <strong>🔊 Audio:</strong>
+                {% for a in ctx.audios %}
+                <a class="btn btn-sm {{ 'btn-danger' if a == ctx.audio else 'btn-outline-light' }} me-1"
+                   href="/ver/{{ anime_id }}?ep={{ ctx.ep }}&audio={{ a }}">
+                    {{ AUDIO_LABELS.get(a, a) }}
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if ctx.servers %}
+            <div class="mb-3">
+                <strong>▶ Servidor:</strong>
+                <div class="mt-2">
+                    {% for s in ctx.servers %}
+                    <a class="btn btn-sm server-btn {{ 'btn-info' if s == ctx.server else 'btn-outline-light' }} me-1 mb-1"
+                       href="/ver/{{ anime_id }}?ep={{ ctx.ep }}&audio={{ ctx.audio }}&server={{ s }}">
+                        {{ s }}
+                        {% if s in SERVIDORES_EMBEBIBLES %}
+                        <span class="badge badge-embebible">✓</span>
+                        {% endif %}
+                    </a>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if ctx.episodes %}
+            <div class="d-flex gap-2 mb-3">
+                {% set idx = ctx.episodes.index(ctx.ep) if ctx.ep in ctx.episodes else 0 %}
+                {% if idx > 0 %}
+                <a class="btn btn-outline-light btn-sm"
+                   href="/ver/{{ anime_id }}?ep={{ ctx.episodes[idx-1] }}&audio={{ ctx.audio }}">← Anterior</a>
+                {% endif %}
+                {% if idx < ctx.episodes|length - 1 %}
+                <a class="btn btn-outline-light btn-sm"
+                   href="/ver/{{ anime_id }}?ep={{ ctx.episodes[idx+1] }}&audio={{ ctx.audio }}">Siguiente →</a>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% if ctx.downloads %}
+            <details class="mb-3">
+                <summary class="text-info">⬇ Descargas</summary>
+                <div class="mt-2">
+                    {% for d in ctx.downloads %}
+                    <a href="{{ d.url }}" target="_blank" class="btn btn-sm btn-outline-secondary me-1 mb-1">{{ d.server }}</a>
+                    {% endfor %}
+                </div>
+            </details>
+            {% endif %}
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card p-3 mb-3">
+                <img src="{{ ctx.poster }}" class="poster-img mb-3" alt="poster"
+                     onerror="this.src='https://via.placeholder.com/180x260?text=Sin+Imagen'">
+                <p class="small text-muted">{{ ctx.descripcion[:400] }}{% if ctx.descripcion|length > 400 %}…{% endif %}</p>
+                <p class="mb-1">
+                    {% if ctx.is_finished %}<span class="badge bg-success">Finalizado</span>
+                    {% else %}<span class="badge bg-warning text-dark">En emisión</span>{% endif %}
+                    {% if ctx.next %}<small class="text-muted ms-2">Próx: {{ ctx.next.strftime('%d/%m/%Y') }}</small>{% endif %}
+                </p>
+                <div>{% for g in ctx.generos %}<span class="badge bg-secondary me-1">{{ g }}</span>{% endfor %}</div>
+                <hr style="border-color: rgba(255,255,255,0.1);">
+                <small class="text-muted">
+                    📊 Vistos: <strong id="contadorVistos">0</strong> / {{ ctx.episodes|length }}
+                </small>
+            </div>
+
+            {% if ctx.related %}
+            <div class="card p-3 mb-3">
+                <h6 style="color:#e94560;">🗂 Temporadas</h6>
+                {% for r in ctx.related %}
+                <a class="btn btn-sm btn-outline-info w-100 mb-1 text-start" href="/ver/{{ r.id }}">
+                    {{ r.title }} <small class="text-muted">({{ r.type }})</small>
+                </a>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+            {% if ctx.episodes %}
+            <div class="card p-3">
+                <h6 style="color:#e94560;">📺 Episodios ({{ ctx.episodes|length }})</h6>
+                <div class="row g-1 scroll-eps" id="listaEpisodios">
+                    {% for n in ctx.episodes %}
+                    <div class="col-3">
+                        <a class="btn btn-ep btn-sm w-100 {{ 'active' if n == ctx.ep }}"
+                           data-ep="{{ n }}"
+                           href="/ver/{{ anime_id }}?ep={{ n }}&audio={{ ctx.audio }}">{{ n }}</a>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    const ANIME_ID = {{ anime_id|tojson }};
+    const ANIME_TITLE = {{ ctx.titulo|tojson }};
+    const ANIME_POSTER = {{ ctx.poster|tojson }};
+    const EP_ACTUAL = {{ ctx.ep or 1 }};
+
+    document.addEventListener('DOMContentLoaded', () => {
+        initBotonFavorito();
+        actualizarBotonVisto();
+        marcarEpisodiosVistos();
+        actualizarContador();
+        guardarProgresoActual();   // al entrar, se guarda en "Continuar viendo"
+    });
+
+    // ---------- FAVORITO (usa app.js) ----------
+    function initBotonFavorito() {
+        const btn = document.getElementById('btnFavorito');
+        if (!btn) return;
+        const refrescar = () => {
+            if (typeof esFavorito === 'function' && esFavorito(ANIME_ID)) {
+                btn.innerHTML = '❤️ En favoritos (clic para quitar)';
+                btn.classList.add('activo');
+            } else {
+                btn.innerHTML = '🤍 Añadir a favoritos';
+                btn.classList.remove('activo');
+            }
+        };
+        btn.addEventListener('click', () => {
+            if (typeof toggleFavorito !== 'function') {
+                alert('Falta static/js/app.js — revisa la consola (F12).');
+                return;
+            }
+            toggleFavorito(ANIME_ID, ANIME_TITLE, ANIME_POSTER);
+            refrescar();
+        });
+        refrescar();
+    }
+
+    // ---------- VISTOS ----------
+    function toggleVisto() {
+        const data = getData();
+        if (!data.vistos[ANIME_ID]) data.vistos[ANIME_ID] = [];
+        const idx = data.vistos[ANIME_ID].indexOf(EP_ACTUAL);
+        if (idx > -1) data.vistos[ANIME_ID].splice(idx, 1);
+        else data.vistos[ANIME_ID].push(EP_ACTUAL);
+        saveData(data);
+        actualizarBotonVisto();
+        marcarEpisodiosVistos();
+        actualizarContador();
+    }
+
+    function actualizarBotonVisto() {
+        const btn = document.getElementById('btnVisto');
+        if (esVisto(ANIME_ID, EP_ACTUAL)) {
+            btn.textContent = '✓ Visto (clic para desmarcar)';
+            btn.classList.add('ya-visto');
+        } else {
+            btn.textContent = '✓ Marcar como visto';
+            btn.classList.remove('ya-visto');
+        }
+    }
+
+    function marcarEpisodiosVistos() {
+        const vistos = getVistos(ANIME_ID);
+        document.querySelectorAll('.btn-ep[data-ep]').forEach(b => {
+            b.classList.toggle('visto', vistos.includes(parseInt(b.dataset.ep)));
+        });
+    }
+
+    function actualizarContador() {
+        const el = document.getElementById('contadorVistos');
+        if (el) el.textContent = getVistos(ANIME_ID).length;
+    }
+
+    function guardarProgresoActual() {
+        guardarProgreso(ANIME_ID, EP_ACTUAL, ANIME_TITLE, ANIME_POSTER);
+    }
+</script>
+{% endblock %}

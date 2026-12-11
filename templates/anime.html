@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Episodios - {{ anime_title }}</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #111; color: #eee; padding: 20px; }
+        h1 { color: #e50914; }
+        .episodio { background: #222; margin: 10px 0; padding: 15px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+        .episodio a { background: #e50914; color: white; text-decoration: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; }
+        .episodio a:hover { background: #ff0a16; }
+        .volver { display: inline-block; margin-bottom: 20px; color: #aaa; text-decoration: none; }
+    </style>
+</head>
+<body>
+    <a class="volver" href="/">← Volver al catálogo</a>
+    <h1>{{ anime_title }}</h1>
+    <h2>Episodios disponibles</h2>
+    
+    {% if episodes %}
+        {% for ep in episodes %}
+        <div class="episodio">
+            <span>{{ ep.title }}</span>
+            <a href="/play?url={{ ep.url }}" target="_blank">▶ Reproducir</a>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p>No se encontraron episodios para este anime.</p>
+    {% endif %}
+</body>
+</html>

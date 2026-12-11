@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Servidores - Ep. {{ ep_num }}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0f0f1e; color: #fff; }
+        .list-group-item { background-color: #1a1a2e; border: 1px solid #333; color: #fff; }
+        .list-group-item:hover { background-color: #e94560; border-color: #e94560; }
+    </style>
+</head>
+<body>
+    <div class="container mt-4">
+        <a href="/detalle?id={{ anime_id }}&sitio={{ sitio }}" class="btn btn-outline-light mb-3">
+            ← Volver a episodios
+        </a>
+        <h4 class="text-muted">{{ nombre_sitio }}</h4>
+        <h2 class="mb-4">Episodio {{ ep_num }}</h2>
+        <h5 class="mb-3">Selecciona un servidor para reproducir:</h5>
+
+        {% if error %}
+        <div class="alert alert-warning">{{ error }}</div>
+        {% endif %}
+
+        {% if servidores %}
+        <div class="list-group">
+            {% for server in servidores %}
+            <a href="/reproducir?id={{ anime_id }}&sitio={{ sitio }}&ep={{ ep_num }}&server={{ server.server }}"
+               class="list-group-item list-group-item-action mb-2">
+                ▶ {{ server.server }}
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="alert alert-warning">No se encontraron servidores disponibles para este episodio.</div>
+        {% endif %}
+    </div>
+</body>
+</html>

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Catálogo - Splinter TV{% endblock %}
+
+{% block extra_css %}
+.search-box { background-color: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; }
+.search-box:focus { background-color: rgba(255,255,255,0.15); color: #fff; border-color: #e94560; }
+
+/* FIX: opciones del select con fondo oscuro */
+.search-box option {
+    background-color: #1a1a3e;
+    color: #fff;
+    padding: 0.5rem;
+}
+.search-box option:hover,
+.search-box option:checked {
+    background-color: #e94560;
+    color: #fff;
+}
+{% endblock %}
+
+{% block content %}
+<div class="container mt-4 mb-5">
+    <h2 class="mb-4" style="color:#e94560;">📚 Catálogo de Animes</h2>
+
+    <form method="get" action="/catalogo" class="row g-2 mb-4">
+        <div class="col-md-6">
+            <input type="text" name="q" value="{{ query }}" class="form-control search-box" placeholder="Buscar...">
+        </div>
+        <div class="col-md-3">
+            <select name="status" class="form-select search-box">
+                <option value="" {% if not status %}selected{% endif %}>Todos</option>
+                <option value="emision" {% if status=='emision' %}selected{% endif %}>En emisión</option>
+                <option value="finalizado" {% if status=='finalizado' %}selected{% endif %}>Finalizados</option>
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-danger w-100">Buscar</button>
+        </div>
+    </form>
+
+    {% if error %}<div class="alert alert-warning">{{ error }}</div>{% endif %}
+
+    {% if animes %}
+    <p class="text-muted">Página {{ page }}{% if total_pages > 1 %} de {{ total_pages }}{% endif %}</p>
+    <div class="row">
+        {% for anime in animes %}
+        <div class="col-6 col-md-3 mb-4">
+            <a href="/ver/{{ anime.id }}" class="anime-card">
+                <button class="fav-btn" data-anime-id="{{ anime.id }}"
+                        onclick="event.preventDefault(); event.stopPropagation(); toggleFavorito('{{ anime.id }}','{{ anime.title|replace("'","\\'") }}','{{ anime.image }}');">🤍</button>
+                <img src="{{ anime.image }}" alt="{{ anime.title }}" loading="lazy"
+                     onerror="this.src='https://via.placeholder.com/180x260?text=Sin+Imagen'">
+                <div class="card-body">
+                    <p class="title mb-0">{{ anime.title }}</p>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+
+    <nav class="mt-4 mb-5">
+        <div class="d-flex justify-content-center flex-wrap gap-2">
+            {% if page > 1 %}
+            <a href="/catalogo?q={{ query }}&status={{ status }}&page={{ page - 1 }}" class="btn btn-outline-light">← Anterior</a>
+            {% endif %}
+            {% for p in range([1, page-2]|max, [total_pages, page+2]|min + 1) %}
+            <a href="/catalogo?q={{ query }}&status={{ status }}&page={{ p }}"
+               class="btn btn-sm {{ 'btn-danger' if p == page else 'btn-outline-light' }}">{{ p }}</a>
+            {% endfor %}
+            {% if page < total_pages %}
+            <a href="/catalogo?q={{ query }}&status={{ status }}&page={{ page + 1 }}" class="btn btn-outline-light">Siguiente →</a>
+            {% endif %}
+        </div>
+    </nav>
+    {% else %}
+    <div class="alert alert-info">No se encontraron animes.</div>
+    {% endif %}
+</div>
+{% endblock %}
