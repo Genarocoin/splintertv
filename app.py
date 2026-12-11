@@ -7,11 +7,9 @@ from datetime import datetime
 from flask import Flask, render_template, request, redirect
 from bs4 import BeautifulSoup
 
-from ani_scrapy import AnimeAV1Scraper
-from ani_scrapy.core.exceptions import ScraperError
-from ani_scrapy.providers.animeav1.parser import AnimeAV1Parser
+from anime_av1 import AnimeAV1Scraper
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder="templates", static_folder="static")
 
 # ============================================================
 # CONFIGURACIÓN
@@ -178,6 +176,7 @@ def parse_schedule_items(html: str) -> list:
 
 
 def parse_latest_anime_from_catalogo(html: str) -> list:
+    from anime_av1 import AnimeAV1Parser
     try:
         parsed = AnimeAV1Parser.parse_search_results(html)
         animes = []
@@ -211,7 +210,6 @@ def seleccionar_mejor_servidor(servers: list) -> dict | None:
 # ============================================================
 @app.route('/')
 def index():
-    """Inicio: muestra los animes que se transmiten HOY."""
     cache_key = "home"
     ahora = datetime.now()
     hoy_str = ahora.strftime("%Y-%m-%d")
@@ -284,6 +282,7 @@ def catalogo():
                     if status:
                         params["status"] = status
                     html = await scraper.http.get("catalogo", params=params)
+                    from anime_av1 import AnimeAV1Parser
                     parsed = AnimeAV1Parser.parse_search_results(html)
                     total_pages = AnimeAV1Parser.parse_total_pages(html)
                     if total_pages <= page and len(parsed) >= 12:
@@ -305,10 +304,8 @@ def catalogo():
         try:
             run_async(fetch())
             _cache[cache_key] = (time.time(), (animes, total_pages))
-        except ScraperError as e:
-            error = f"El sitio falló: {e}"
         except Exception as e:
-            error = f"Error inesperado: {e}"
+            error = f"Error: {e}"
 
     return render_template('catalogo.html', animes=animes, query=q,
                            status=status, page=page, total_pages=total_pages,
@@ -437,10 +434,8 @@ def ver(anime_id):
 
     try:
         run_async(fetch())
-    except ScraperError as e:
-        ctx["error"] = f"Error del sitio: {e}"
     except Exception as e:
-        ctx["error"] = f"Error inesperado: {e}"
+        ctx["error"] = f"Error: {e}"
 
     return render_template('ver.html', ctx=ctx, anime_id=anime_id,
                            AUDIO_LABELS=AUDIO_LABELS,
@@ -450,12 +445,16 @@ def ver(anime_id):
 
 @app.route('/favoritos')
 def favoritos():
-    """Página de favoritos (la lógica es 100% cliente con localStorage)."""
     return render_template('favoritos.html', color_fondo=COLOR_FONDO)
 
 
 # ============================================================
-# INICIO
+# INICIO (compatible con Render y Termux)
 # ============================================================
+def run_server():
+    port = int(os.environ.get("PORT", 8000))
+    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)
+
+
 if __name__ == '__main__':
-    app.run(host="127.0.0.1", port=8000, debug=True)
+    run_server()
