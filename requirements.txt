@@ -1,0 +1,5 @@
+flask[async]
+uvicorn
+a2wsgi
+nest-asyncio
+ani-scrapy
