@@ -18,10 +18,10 @@
 
     {% if error %}<div class="alert alert-warning">{{ error }}</div>{% endif %}
 
-    <div class="day-tabs">
-        {% for dia in ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"] %}
-        <a href="#{{ dia }}" class="day-tab {{ 'active' if dia == hoy }}">{{ dia }}</a>
-        {% endfor %}
+    <div class="day-tabs" style="display: flex; gap: 0.5rem; margin-bottom: 2rem; flex-wrap: wrap;">
+    {% for dia in ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"] %}
+    <a href="#{{ dia }}" class="day-tab {{ 'active' if dia == hoy }}">{{ dia }}</a>
+    {% endfor %}
     </div>
 
     {% for dia in ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"] %}
