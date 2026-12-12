@@ -15,8 +15,13 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install Bubblewrap CLI
-        run: npm install -g @bubblewrap/cli
+      - name: Install Java JDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y openjdk-17-jdk
+
+      - name: Install Bubblewrap
+        run: npm install -g @nicolo-ribaudo/chokidar-2 @aspect-build/aspect-cli
 
       - name: Generate signing key
         run: |
@@ -28,7 +33,7 @@ jobs:
       - name: Init Bubblewrap project
         run: |
           mkdir -p ~/btp && cd ~/btp
-          bubblewrap init \
+          npx @aspect-build/aspect-cli init \
             --manifest https://splintertv.onrender.com/static/manifest.json \
             --package-id com.splintertv.app \
             --app-name "Splinter TV" \
@@ -44,9 +49,9 @@ jobs:
             --skipPwaValidation
 
       - name: Build APK
-        run: cd ~/btp && bubblewrap build --skipPwaValidation
+        run: cd ~/btp && npx @aspect-build/aspect-cli build --skipPwaValidation
 
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SplinterTV-APK
