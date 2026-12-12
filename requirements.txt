@@ -1,4 +1,4 @@
-flask[async]
-uvicorn
-a2wsgi
-nest-asyncio
+flask==3.0.0
+beautifulsoup4==4.12.2
+lxml==4.9.4
+aiohttp==3.9.1
