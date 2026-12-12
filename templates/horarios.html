@@ -2,26 +2,44 @@
 {% block title %}Horarios - Splinter TV{% endblock %}
 
 {% block extra_css %}
-.day-tabs { display: flex; gap: 0.5rem; margin-bottom: 2rem; flex-wrap: wrap; }
-.day-tab { padding: 0.6rem 1.5rem; border-radius: 20px; background-color: rgba(255,255,255,0.1);
-           color: #fff; text-decoration: none; border: 1px solid rgba(255,255,255,0.2); transition: all 0.2s; }
-.day-tab:hover { background-color: rgba(255,255,255,0.2); color: #fff; }
-.day-tab.active { background-color: #e94560; border-color: #e94560; }
+.day-tabs { 
+    display: flex; 
+    gap: 0.5rem; 
+    margin-bottom: 2rem; 
+    flex-wrap: wrap;
+}
+.day-tab { 
+    padding: 0.6rem 1.5rem; 
+    border-radius: 20px; 
+    background-color: rgba(255,255,255,0.1);
+    color: #fff; 
+    text-decoration: none; 
+    border: 1px solid rgba(255,255,255,0.2); 
+    transition: all 0.2s; 
+}
+.day-tab:hover { 
+    background-color: rgba(255,255,255,0.2); 
+    color: #fff; 
+}
+.day-tab.active { 
+    background-color: #e94560; 
+    border-color: #e94560; 
+}
 {% endblock %}
 
 {% block content %}
 <div class="container mt-4 mb-5">
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-4" style="flex-wrap: wrap;">
         <h2 class="mb-0" style="color:#e94560;">📅 Programación Semanal</h2>
         <span style="color:#888;">Hora local: {{ hora_local }}</span>
     </div>
 
     {% if error %}<div class="alert alert-warning">{{ error }}</div>{% endif %}
 
-    <div class="day-tabs" style="display: flex; gap: 0.5rem; margin-bottom: 2rem; flex-wrap: wrap;">
-    {% for dia in ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"] %}
-    <a href="#{{ dia }}" class="day-tab {{ 'active' if dia == hoy }}">{{ dia }}</a>
-    {% endfor %}
+    <div class="day-tabs">
+        {% for dia in ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"] %}
+        <a href="#{{ dia }}" class="day-tab {{ 'active' if dia == hoy }}">{{ dia }}</a>
+        {% endfor %}
     </div>
 
     {% for dia in ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"] %}
@@ -34,7 +52,7 @@
         {% if dias.get(dia) %}
         <div class="row">
             {% for item in dias[dia] %}
-            <div class="col-lg-2 col-md-3 col-sm-4 col-6 mb-4">
+            <div class="col-6 col-sm-4 col-md-3 col-lg-2 mb-4">
                 <a href="/ver/{{ item.id }}" class="anime-card">
                     <div class="position-relative">
                         <img src="{{ item.poster }}" alt="{{ item.title }}" loading="lazy"
