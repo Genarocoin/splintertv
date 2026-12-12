@@ -17,15 +17,24 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set ANDROID_HOME
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
+          echo "/usr/local/lib/android/sdk/platform-tools" >> $GITHUB_PATH
+          echo "/usr/local/lib/android/sdk/build-tools/34.0.0" >> $GITHUB_PATH
 
       - name: Create Android project
         run: |
           mkdir -p SplinterTV/app/src/main/java/com/splintertv/app
           mkdir -p SplinterTV/app/src/main/res/layout
           mkdir -p SplinterTV/app/src/main/res/values
+          mkdir -p SplinterTV/app/src/main/res/mipmap-hdpi
+          mkdir -p SplinterTV/app/src/main/res/mipmap-mdpi
+          mkdir -p SplinterTV/app/src/main/res/mipmap-xhdpi
+          mkdir -p SplinterTV/app/src/main/res/mipmap-xxhdpi
+          mkdir -p SplinterTV/app/src/main/res/mipmap-xxxhdpi
 
+          # MainActivity.java
           cat > SplinterTV/app/src/main/java/com/splintertv/app/MainActivity.java << 'EOF'
           package com.splintertv.app;
           import android.os.Bundle;
@@ -58,6 +67,7 @@ jobs:
           }
           EOF
 
+          # activity_main.xml
           cat > SplinterTV/app/src/main/res/layout/activity_main.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <WebView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -66,12 +76,12 @@ jobs:
               android:layout_height="match_parent"/>
           EOF
 
+          # AndroidManifest.xml
           cat > SplinterTV/app/src/main/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
               <application android:label="Splinter TV"
-                           android:icon="@mipmap/ic_launcher"
                            android:usesCleartextTraffic="true"
                            android:theme="@style/Theme.AppCompat.NoActionBar">
                   <activity android:name=".MainActivity"
@@ -86,16 +96,59 @@ jobs:
           </manifest>
           EOF
 
+          # colors.xml (requerido por AppCompat)
+          cat > SplinterTV/app/src/main/res/values/colors.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="colorPrimary">#e94560</color>
+              <color name="colorPrimaryDark">#c73e54</color>
+              <color name="colorAccent">#e94560</color>
+          </resources>
+          EOF
+
+          # strings.xml
+          cat > SplinterTV/app/src/main/res/values/strings.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Splinter TV</string>
+          </resources>
+          EOF
+
+          # themes.xml
+          cat > SplinterTV/app/src/main/res/values/themes.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+                  <item name="colorPrimary">@color/colorPrimary</item>
+                  <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
+                  <item name="colorAccent">@color/colorAccent</item>
+              </style>
+          </resources>
+          EOF
+
+          # build.gradle (project)
           cat > SplinterTV/build.gradle << 'EOF'
           buildscript {
-              repositories { google(); mavenCentral() }
-              dependencies { classpath 'com.android.tools.build:gradle:8.2.2' }
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.2.2'
+              }
           }
           allprojects {
-              repositories { google(); mavenCentral() }
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          task clean(type: Delete) {
+              delete rootProject.buildDir
           }
           EOF
 
+          # build.gradle (app)
           cat > SplinterTV/app/build.gradle << 'EOF'
           apply plugin: 'com.android.application'
           android {
@@ -113,17 +166,23 @@ jobs:
                       minifyEnabled false
                   }
               }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_1_8
+                  targetCompatibility JavaVersion.VERSION_1_8
+              }
           }
           dependencies {
               implementation 'androidx.appcompat:appcompat:1.6.1'
           }
           EOF
 
+          # settings.gradle
           cat > SplinterTV/settings.gradle << 'EOF'
           include ':app'
           rootProject.name = 'SplinterTV'
           EOF
 
+          # gradle.properties
           cat > SplinterTV/gradle.properties << 'EOF'
           android.useAndroidX=true
           android.enableJetifier=true
