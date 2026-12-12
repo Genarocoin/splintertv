@@ -19,6 +19,18 @@
     height: 100%; 
     border: 0; 
 }
+.player-container:fullscreen,
+.player-container:-webkit-full-screen {
+    width: 100vw;
+    height: 100vh;
+    padding-bottom: 0;
+    border-radius: 0;
+}
+.player-container:fullscreen .player-frame,
+.player-container:-webkit-full-screen .player-frame {
+    width: 100%;
+    height: 100%;
+}
 .btn-ep { background-color: rgba(255,255,255,0.1); border: 1px solid #e94560; color: #fff; position: relative; }
 .btn-ep:hover, .btn-ep.active { background-color: #e94560; color: #fff; }
 .btn-ep.visto::after {
@@ -63,8 +75,16 @@
                             referrerpolicy="no-referrer-when-downgrade">
                     </iframe>
                 </div>
+                <div class="d-flex gap-2 flex-wrap mb-2">
+                    <button type="button" class="btn btn-outline-light btn-sm" onclick="pantallaCompleta()">
+                        ⛶ Pantalla completa
+                    </button>
+                    <a href="{{ ctx.embed_url }}" target="_blank" class="btn btn-outline-info btn-sm">
+                        ↗ Abrir en pestaña nueva
+                    </a>
+                </div>
                 <p class="small text-muted">
-                    ¿No carga? <a href="{{ ctx.embed_url }}" target="_blank" class="text-info">Abrir en pestaña nueva ↗</a>
+                    ¿No carga? Prueba otro servidor o ábrelo en una pestaña nueva.
                 </p>
                 {% endif %}
             {% else %}
@@ -263,6 +283,19 @@
 
     function guardarProgresoActual() {
         guardarProgreso(ANIME_ID, EP_ACTUAL, ANIME_TITLE, ANIME_POSTER);
+    }
+
+    // ---------- PANTALLA COMPLETA ----------
+    function pantallaCompleta() {
+        const cont = document.querySelector('.player-container');
+        if (!cont) return;
+        try {
+            let p = null;
+            if (cont.requestFullscreen) p = cont.requestFullscreen();
+            else if (cont.webkitRequestFullscreen) p = cont.webkitRequestFullscreen();
+            else if (cont.msRequestFullscreen) p = cont.msRequestFullscreen();
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+        } catch (e) {}
     }
 </script>
 {% endblock %}
