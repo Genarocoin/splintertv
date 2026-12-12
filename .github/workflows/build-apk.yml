@@ -25,8 +25,7 @@ jobs:
           mkdir -p SplinterTV/app/src/main/java/com/splintertv/app
           mkdir -p SplinterTV/app/src/main/res/layout
           mkdir -p SplinterTV/app/src/main/res/values
-          
-          # MainActivity.java
+
           cat > SplinterTV/app/src/main/java/com/splintertv/app/MainActivity.java << 'EOF'
           package com.splintertv.app;
           import android.os.Bundle;
@@ -34,32 +33,31 @@ jobs:
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import androidx.appcompat.app.AppCompatActivity;
-          
+
           public class MainActivity extends AppCompatActivity {
+              private WebView webView;
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-                  WebView wv = new WebView(this);
-                  setContentView(wv);
-                  WebSettings s = wv.getSettings();
+                  setContentView(R.layout.activity_main);
+                  webView = findViewById(R.id.webview);
+                  WebSettings s = webView.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   s.setMediaPlaybackRequiresUserGesture(false);
                   s.setLoadWithOverviewMode(true);
                   s.setUseWideViewPort(true);
-                  wv.setWebViewClient(new WebViewClient());
-                  wv.loadUrl("https://splintertv.onrender.com");
+                  webView.setWebViewClient(new WebViewClient());
+                  webView.loadUrl("https://splintertv.onrender.com");
               }
               @Override
               public void onBackPressed() {
-                  WebView wv = findViewById(android.R.id.content);
-                  if (wv.canGoBack()) wv.goBack();
+                  if (webView.canGoBack()) webView.goBack();
                   else super.onBackPressed();
               }
           }
           EOF
-          
-          # activity_main.xml
+
           cat > SplinterTV/app/src/main/res/layout/activity_main.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <WebView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -67,15 +65,17 @@ jobs:
               android:layout_width="match_parent"
               android:layout_height="match_parent"/>
           EOF
-          
-          # AndroidManifest.xml
+
           cat > SplinterTV/app/src/main/AndroidManifest.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
-              <application android:label="Splinter TV" 
+              <application android:label="Splinter TV"
+                           android:icon="@mipmap/ic_launcher"
+                           android:usesCleartextTraffic="true"
                            android:theme="@style/Theme.AppCompat.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true"
+                  <activity android:name=".MainActivity"
+                            android:exported="true"
                             android:screenOrientation="landscape">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
@@ -85,27 +85,17 @@ jobs:
               </application>
           </manifest>
           EOF
-          
-          # build.gradle (project)
+
           cat > SplinterTV/build.gradle << 'EOF'
           buildscript {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-              dependencies {
-                  classpath 'com.android.tools.build:gradle:8.2.2'
-              }
+              repositories { google(); mavenCentral() }
+              dependencies { classpath 'com.android.tools.build:gradle:8.2.2' }
           }
           allprojects {
-              repositories {
-                  google()
-                  mavenCentral()
-              }
+              repositories { google(); mavenCentral() }
           }
           EOF
-          
-          # build.gradle (app)
+
           cat > SplinterTV/app/build.gradle << 'EOF'
           apply plugin: 'com.android.application'
           android {
@@ -128,22 +118,22 @@ jobs:
               implementation 'androidx.appcompat:appcompat:1.6.1'
           }
           EOF
-          
-          # settings.gradle
+
           cat > SplinterTV/settings.gradle << 'EOF'
           include ':app'
-          EOF
-          
-          # gradle.properties
-          cat > SplinterTV/gradle.properties << 'EOF'
-          android.useAndroidX=true
+          rootProject.name = 'SplinterTV'
           EOF
 
-      - name: Build APK
+          cat > SplinterTV/gradle.properties << 'EOF'
+          android.useAndroidX=true
+          android.enableJetifier=true
+          org.gradle.jvmargs=-Xmx2048m
+          EOF
+
+      - name: Build APK with Gradle
         run: |
           cd SplinterTV
-          chmod +x gradlew 2>/dev/null || true
-          ./gradlew assembleRelease || gradle assembleRelease
+          gradle assembleRelease --no-daemon --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
