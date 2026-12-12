@@ -11,48 +11,142 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          node-version: '20'
+          distribution: 'temurin'
+          java-version: '17'
 
-      - name: Install Java JDK
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create Android project
         run: |
-          sudo apt-get update
-          sudo apt-get install -y openjdk-17-jdk
-
-      - name: Install Bubblewrap
-        run: npm install -g @nicolo-ribaudo/chokidar-2 @aspect-build/aspect-cli
-
-      - name: Generate signing key
-        run: |
-          keytool -genkeypair -v -keystore splinter.jks \
-            -alias splinter -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass splinter123 -keypass splinter123 \
-            -dname "CN=SplinterTV, OU=Dev, O=SplinterTV, C=US"
-
-      - name: Init Bubblewrap project
-        run: |
-          mkdir -p ~/btp && cd ~/btp
-          npx @aspect-build/aspect-cli init \
-            --manifest https://splintertv.onrender.com/static/manifest.json \
-            --package-id com.splintertv.app \
-            --app-name "Splinter TV" \
-            --launcher-name "SplinterTV" \
-            --display-mode standalone \
-            --orientation landscape \
-            --theme-color "#e94560" \
-            --background-color "#1a1a3e" \
-            --signing-key-store $HOME/splinter.jks \
-            --signing-key-store-pass splinter123 \
-            --signing-key-alias splinter \
-            --signing-key-pass splinter123 \
-            --skipPwaValidation
+          mkdir -p SplinterTV/app/src/main/java/com/splintertv/app
+          mkdir -p SplinterTV/app/src/main/res/layout
+          mkdir -p SplinterTV/app/src/main/res/values
+          
+          # MainActivity.java
+          cat > SplinterTV/app/src/main/java/com/splintertv/app/MainActivity.java << 'EOF'
+          package com.splintertv.app;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.appcompat.app.AppCompatActivity;
+          
+          public class MainActivity extends AppCompatActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  WebView wv = new WebView(this);
+                  setContentView(wv);
+                  WebSettings s = wv.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setLoadWithOverviewMode(true);
+                  s.setUseWideViewPort(true);
+                  wv.setWebViewClient(new WebViewClient());
+                  wv.loadUrl("https://splintertv.onrender.com");
+              }
+              @Override
+              public void onBackPressed() {
+                  WebView wv = findViewById(android.R.id.content);
+                  if (wv.canGoBack()) wv.goBack();
+                  else super.onBackPressed();
+              }
+          }
+          EOF
+          
+          # activity_main.xml
+          cat > SplinterTV/app/src/main/res/layout/activity_main.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <WebView xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/webview"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"/>
+          EOF
+          
+          # AndroidManifest.xml
+          cat > SplinterTV/app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application android:label="Splinter TV" 
+                           android:theme="@style/Theme.AppCompat.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true"
+                            android:screenOrientation="landscape">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          
+          # build.gradle (project)
+          cat > SplinterTV/build.gradle << 'EOF'
+          buildscript {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath 'com.android.tools.build:gradle:8.2.2'
+              }
+          }
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
+          
+          # build.gradle (app)
+          cat > SplinterTV/app/build.gradle << 'EOF'
+          apply plugin: 'com.android.application'
+          android {
+              namespace 'com.splintertv.app'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.splintertv.app"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+          }
+          dependencies {
+              implementation 'androidx.appcompat:appcompat:1.6.1'
+          }
+          EOF
+          
+          # settings.gradle
+          cat > SplinterTV/settings.gradle << 'EOF'
+          include ':app'
+          EOF
+          
+          # gradle.properties
+          cat > SplinterTV/gradle.properties << 'EOF'
+          android.useAndroidX=true
+          EOF
 
       - name: Build APK
-        run: cd ~/btp && npx @aspect-build/aspect-cli build --skipPwaValidation
+        run: |
+          cd SplinterTV
+          chmod +x gradlew 2>/dev/null || true
+          ./gradlew assembleRelease || gradle assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: SplinterTV-APK
-          path: ~/btp/app-release-signed.apk
+          path: SplinterTV/app/build/outputs/apk/release/*.apk
