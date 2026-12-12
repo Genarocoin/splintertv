@@ -23,20 +23,20 @@
     <h2 class="mb-4" style="color:#e94560;">📚 Catálogo de Animes</h2>
 
     <form method="get" action="/catalogo" class="row g-2 mb-4">
-        <div class="col-md-6">
-            <input type="text" name="q" value="{{ query }}" class="form-control search-box" placeholder="Buscar...">
-        </div>
-        <div class="col-md-3">
-            <select name="status" class="form-select search-box">
-                <option value="" {% if not status %}selected{% endif %}>Todos</option>
-                <option value="emision" {% if status=='emision' %}selected{% endif %}>En emisión</option>
-                <option value="finalizado" {% if status=='finalizado' %}selected{% endif %}>Finalizados</option>
-            </select>
-        </div>
-        <div class="col-md-2">
-            <button class="btn btn-danger w-100">Buscar</button>
-        </div>
-    </form>
+    <div class="col-12 col-md-6">
+        <input type="text" name="q" value="{{ query }}" class="form-control search-box" placeholder="Buscar...">
+    </div>
+    <div class="col-6 col-md-3">
+        <select name="status" class="form-select search-box">
+            <option value="">Todos</option>
+            <option value="emision" {% if status=='emision' %}selected{% endif %}>En emisión</option>
+            <option value="finalizado" {% if status=='finalizado' %}selected{% endif %}>Finalizados</option>
+        </select>
+    </div>
+    <div class="col-6 col-md-2">
+        <button class="btn btn-danger w-100">Buscar</button>
+    </div>
+</form>
 
     {% if error %}<div class="alert alert-warning">{{ error }}</div>{% endif %}
 
