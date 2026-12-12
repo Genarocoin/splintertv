@@ -2,7 +2,10 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <title>{% block title %}Splinter TV{% endblock %}</title>
     <link rel="icon" type="image/png" href="/static/imagen/logo.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -13,29 +16,42 @@
 
     /* NAVBAR responsive */
     .navbar { 
-        background-color: rgba(0,0,0,0.5); 
-        padding: 1rem 2rem; 
+        background-color: rgba(0,0,0,0.78); 
+        padding: 0.75rem 1.25rem; 
         border-bottom: 2px solid #e94560;
-        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        z-index: 1030;
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+    }
+    .navbar .container-fluid {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: nowrap;
+        gap: 0.75rem;
     }
     .navbar-brand { 
         color: #e94560; 
-        font-size: 1.8rem; 
+        font-size: 1.6rem; 
         font-weight: bold; 
         text-decoration: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        line-height: 1.1;
     }
     .navbar-brand img { 
-        height: 50px; 
-        margin-right: 10px; 
+        height: 44px; 
         background: white;
         border-radius: 8px;
         padding: 4px;
     }
     .nav-menu { 
         display: flex; 
-        gap: 1rem; 
+        gap: 0.5rem; 
         align-items: center;
-        flex-wrap: wrap;
     }
     .nav-menu a { 
         color: #fff; 
@@ -49,6 +65,39 @@
     .nav-menu a:hover, .nav-menu a.active { 
         background-color: #e94560; 
         color: #fff; 
+    }
+
+    /* Botón hamburguesa (visible solo en móvil) */
+    .nav-toggle {
+        display: none;
+        flex-direction: column;
+        justify-content: center;
+        gap: 5px;
+        width: 46px;
+        height: 46px;
+        padding: 10px;
+        border: 1px solid rgba(255,255,255,0.25);
+        border-radius: 12px;
+        background: rgba(255,255,255,0.06);
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+    .nav-toggle span {
+        display: block;
+        width: 100%;
+        height: 2px;
+        background: #fff;
+        border-radius: 2px;
+        transition: transform 0.25s ease, opacity 0.2s ease;
+    }
+    .nav-toggle[aria-expanded="true"] span:nth-child(1) {
+        transform: translateY(7px) rotate(45deg);
+    }
+    .nav-toggle[aria-expanded="true"] span:nth-child(2) {
+        opacity: 0;
+    }
+    .nav-toggle[aria-expanded="true"] span:nth-child(3) {
+        transform: translateY(-7px) rotate(-45deg);
     }
 
     /* Animación del logo */
@@ -195,25 +244,39 @@
     /* ============================================ */
     @media (max-width: 768px) {
         .navbar {
-            padding: 0.5rem 1rem;
-            flex-direction: column;
-            align-items: flex-start;
+            padding: 0.5rem 0.75rem;
+        }
+        .navbar .container-fluid {
+            flex-wrap: wrap;
         }
         .navbar-brand {
-            font-size: 1.4rem;
-            margin-bottom: 0.5rem;
+            font-size: 1.25rem;
+            gap: 6px;
         }
         .navbar-brand img {
-            height: 40px;
+            height: 36px;
+        }
+        .nav-toggle {
+            display: flex;
         }
         .nav-menu {
-            gap: 0.5rem;
+            display: none;
+            order: 3;
             width: 100%;
-            justify-content: center;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.25rem;
+            margin-top: 0.5rem;
+            padding: 0.5rem 0 0.25rem;
+            border-top: 1px solid rgba(255,255,255,0.12);
+        }
+        .nav-menu.open {
+            display: flex;
         }
         .nav-menu a {
-            padding: 0.4rem 0.8rem;
-            font-size: 0.9rem;
+            padding: 0.85rem 1rem;
+            border-radius: 12px;
+            font-size: 1rem;
         }
         .anime-card img {
             height: 200px;
@@ -268,11 +331,15 @@
 
     <nav class="navbar">
         <div class="container-fluid">
-            <a class="navbar-brand d-flex align-items-center" href="/">
+            <a class="navbar-brand" href="/">
                 <img src="/static/imagen/logo.png" alt="Splinter TV" onerror="this.style.display='none'">
-                ⚡ Splinter TV
+                <span>⚡ Splinter TV</span>
             </a>
-            <div class="nav-menu">
+            <button class="nav-toggle" id="navToggle" type="button"
+                    aria-label="Abrir menú" aria-expanded="false" aria-controls="navMenu">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="nav-menu" id="navMenu">
                 <a href="/" class="{% if request.path == '/' %}active{% endif %}">🏠 Inicio</a>
                 <a href="/horarios" class="{% if request.path == '/horarios' %}active{% endif %}">📅 Horario</a>
                 <a href="/catalogo" class="{% if request.path == '/catalogo' %}active{% endif %}">📚 Catálogo</a>
@@ -298,6 +365,45 @@
                 ? 'block' : 'none';
         };
         function scrollToTop() { window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    </script>
+
+    <script>
+        // Menú hamburguesa para móvil
+        (function () {
+            const toggle = document.getElementById('navToggle');
+            const menu = document.getElementById('navMenu');
+            if (!toggle || !menu) return;
+
+            function closeMenu() {
+                menu.classList.remove('open');
+                toggle.setAttribute('aria-expanded', 'false');
+            }
+
+            toggle.addEventListener('click', function (e) {
+                e.stopPropagation();
+                const open = menu.classList.toggle('open');
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+
+            menu.querySelectorAll('a').forEach(function (a) {
+                a.addEventListener('click', closeMenu);
+            });
+
+            document.addEventListener('click', function (e) {
+                if (menu.classList.contains('open') &&
+                    !menu.contains(e.target) && !toggle.contains(e.target)) {
+                    closeMenu();
+                }
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') closeMenu();
+            });
+
+            window.addEventListener('resize', function () {
+                if (window.innerWidth > 768) closeMenu();
+            });
+        })();
     </script>
 
     <script src="/static/js/app.js"></script>
