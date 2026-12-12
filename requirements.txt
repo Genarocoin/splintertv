@@ -1,4 +1,4 @@
-flask==3.0.0
-beautifulsoup4==4.12.2
-lxml==4.9.4
-aiohttp==3.9.1
+flask==3.0.3
+beautifulsoup4==4.12.3
+lxml==5.2.2
+aiohttp==3.9.5
