@@ -13,6 +13,22 @@ import aiohttp
 BASE_URL = "https://animeav1.com"
 CDN_URL = "https://cdn.animeav1.com"
 
+# Headers de navegador real para evitar bloqueo por Cloudflare
+HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                   "AppleWebKit/537.36 (KHTML, like Gecko) "
+                   "Chrome/131.0.0.0 Safari/537.36"),
+    "Accept": ("text/html,application/xhtml+xml,application/xml;q=0.9,"
+               "image/avif,image/webp,*/*;q=0.8"),
+    "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "same-origin",
+    "Sec-Fetch-User": "?1",
+    "Cache-Control": "max-age=0",
+}
+
 BRACE_OR_STRING = re.compile(r'"(?:[^"\\]|\\.)*"|[{}]')
 MEDIA_KEY = re.compile(r'"(?:[^"\\]|\\.)*"|([A-Za-z_$][\w$]*)(?=\s*:)')
 
@@ -101,51 +117,6 @@ def _audio_sections(sc, field):
     return out
 
 
-class AnimeAV1Parser:
-    """Parser estático para usar desde app.py cuando sea necesario."""
-
-    @staticmethod
-    def parse_search_results(html: str) -> list:
-        soup = BeautifulSoup(html, "lxml")
-        results = []
-        for article in soup.select("article"):
-            try:
-                link_element = article.select_one("a[href^='/media/']")
-                if not link_element:
-                    continue
-                href = str(link_element.get("href", ""))
-                if not href:
-                    continue
-                anime_id = href.split("/media/")[-1]
-                title_element = article.select_one("h3")
-                title = title_element.text.strip() if title_element else ""
-                img_element = article.select_one("figure img")
-                poster = str(img_element.get("src", "")).strip() if img_element else ""
-                type_element = article.select_one("div.rounded.bg-line")
-                type_text = type_element.text.strip() if type_element else "TV Anime"
-                if anime_id and title:
-                    results.append(SearchAnimeInfo(
-                        id=anime_id, title=title, type=type_text, poster=poster))
-            except Exception:
-                continue
-        return results
-
-    @staticmethod
-    def parse_total_pages(html: str) -> int:
-        soup = BeautifulSoup(html, "lxml")
-        pagination_div = soup.select_one(
-            "section.col-span-full div.flex.flex-wrap.gap-2")
-        if not pagination_div:
-            return 1
-        pagination = pagination_div.select("a.btn")
-        if len(pagination) >= 2:
-            penultimate = pagination[-2]
-            page_text = penultimate.text.strip()
-            if page_text.isdigit():
-                return int(page_text)
-        return 1
-
-
 class SearchAnimeInfo:
     def __init__(self, id, title, type, poster):
         self.id = id
@@ -157,6 +128,7 @@ class SearchAnimeInfo:
 class EpisodeInfo:
     def __init__(self, number, anime_id="", image_preview=None):
         self.number = number
+        self.episode_number = number  # compatibilidad
         self.anime_id = anime_id
         self.image_preview = image_preview
 
@@ -194,6 +166,50 @@ class EpisodeDownloadInfo:
         self.download_links = download_links
 
 
+class AnimeAV1Parser:
+    """Parser estático reutilizable."""
+
+    @staticmethod
+    def parse_search_results(html: str) -> list:
+        soup = BeautifulSoup(html, "lxml")
+        results = []
+        for article in soup.select("article"):
+            try:
+                link_element = article.select_one("a[href^='/media/']")
+                if not link_element:
+                    continue
+                href = str(link_element.get("href", ""))
+                if not href:
+                    continue
+                anime_id = href.split("/media/")[-1]
+                title_element = article.select_one("h3")
+                title = title_element.text.strip() if title_element else ""
+                img_element = article.select_one("figure img")
+                poster = str(img_element.get("src", "")).strip() if img_element else ""
+                type_element = article.select_one("div.rounded.bg-line")
+                type_text = type_element.text.strip() if type_element else "TV Anime"
+                if anime_id and title:
+                    results.append(SearchAnimeInfo(
+                        id=anime_id, title=title, type=type_text, poster=poster))
+            except Exception:
+                continue
+        return results
+
+    @staticmethod
+    def parse_total_pages(html: str) -> int:
+        soup = BeautifulSoup(html, "lxml")
+        pagination_div = soup.select_one(
+            "section.col-span-full div.flex.flex-wrap.gap-2")
+        if not pagination_div:
+            return 1
+        pagination = pagination_div.select("a.btn")
+        if len(pagination) >= 2:
+            page_text = pagination[-2].text.strip()
+            if page_text.isdigit():
+                return int(page_text)
+        return 1
+
+
 class AnimeAV1Scraper:
     """Scraper HTTP puro para AnimeAV1 (sin Playwright)."""
 
@@ -202,15 +218,8 @@ class AnimeAV1Scraper:
 
     async def __aenter__(self):
         self.http = aiohttp.ClientSession(
-            base_url=BASE_URL,
-            headers={
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                              "AppleWebKit/537.36 (KHTML, like Gecko) "
-                              "Chrome/120.0.0.0 Safari/537.36",
-                "Accept-Language": "es-ES,es;q=0.9",
-                "Referer": "https://animeav1.com/",
-            },
-            timeout=aiohttp.ClientTimeout(total=30),
+            headers=HEADERS,
+            timeout=aiohttp.ClientTimeout(total=45, connect=20, sock_read=30),
         )
         return self
 
@@ -218,9 +227,23 @@ class AnimeAV1Scraper:
         if self.http:
             await self.http.close()
 
+    async def _get_text(self, path: str, params: dict | None = None) -> str:
+        url = urljoin(BASE_URL + "/", path)
+        async with self.http.get(url, params=params) as resp:
+            if resp.status == 403:
+                raise aiohttp.ClientResponseError(
+                    resp.request_info, resp.history, status=403,
+                    message="AnimeAV1 bloqueó la conexión (403). "
+                            "Probablemente IP de datacenter.")
+            if resp.status == 503:
+                raise aiohttp.ClientResponseError(
+                    resp.request_info, resp.history, status=503,
+                    message="AnimeAV1 en mantenimiento o con challenge de Cloudflare.")
+            resp.raise_for_status()
+            return await resp.text()
+
     async def search_anime(self, query: str, page: int = 1):
-        params = {"search": query, "page": page}
-        html = await self._get_text("catalogo", params=params)
+        html = await self._get_text("catalogo", {"search": query, "page": page})
         animes = AnimeAV1Parser.parse_search_results(html)
         total_pages = AnimeAV1Parser.parse_total_pages(html)
         from types import SimpleNamespace
@@ -239,21 +262,16 @@ class AnimeAV1Scraper:
         episodes = []
         if include_episodes:
             for ep in (md.get("episodes") or []):
-                episodes.append(EpisodeInfo(
-                    number=ep.get("number", 0),
-                    anime_id=anime_id,
-                ))
+                episodes.append(EpisodeInfo(number=ep.get("number", 0), anime_id=anime_id))
 
         related = []
         for r in (md.get("relations") or []):
             d = r.get("destination") or {}
             if d.get("slug"):
-                type_map = {1: "Prequel", 2: "Sequel", 3: "Parallel", 4: "Main"}
+                type_map = {1: "Prequel", 2: "Secuela", 3: "Paralelo", 4: "Principal"}
                 related.append(RelatedInfo(
-                    id=d["slug"],
-                    title=d.get("title", ""),
-                    type=type_map.get(r.get("type", 1), "Related"),
-                ))
+                    id=d["slug"], title=d.get("title", ""),
+                    type=type_map.get(r.get("type", 1), "Relación")))
 
         genres = [g.get("name", "") for g in (md.get("genres") or [])]
 
@@ -265,14 +283,9 @@ class AnimeAV1Scraper:
                 is_finished = True
 
         return AnimeInfo(
-            id=anime_id,
-            title=md.get("title", ""),
-            poster=poster,
-            description=md.get("synopsis", ""),
-            is_finished=is_finished,
-            genres=genres,
-            related_info=related,
-            episodes=episodes,
+            id=anime_id, title=md.get("title", ""), poster=poster,
+            description=md.get("synopsis", ""), is_finished=is_finished,
+            genres=genres, related_info=related, episodes=episodes,
             next_episode_date=None,
         )
 
@@ -281,7 +294,7 @@ class AnimeAV1Scraper:
         sc = _script(html, "embeds:") or _script(html, "downloads:")
         embeds = _audio_sections(sc, "embeds") or _audio_sections(sc, "downloads")
         links = []
-        for audio_key, items in embeds.items():
+        for items in embeds.values():
             for it in items:
                 links.append(DownloadLinkInfo(server=it["server"], url=it["url"]))
         return EpisodeDownloadInfo(episode_number=episode_number, download_links=links)
@@ -289,11 +302,5 @@ class AnimeAV1Scraper:
     async def get_table_download_links(self, anime_id: str, episode_number: int):
         return await self.get_iframe_download_links(anime_id, episode_number)
 
-    async def get_file_download_link(self, link: DownloadLinkInfo) -> str | None:
+    async def get_file_download_link(self, link: DownloadLinkInfo):
         return link.url
-
-    async def _get_text(self, path: str, params: dict | None = None):
-        url = urljoin(BASE_URL + "/", path)
-        async with self.http.get(url, params=params) as resp:
-            resp.raise_for_status()
-            return await resp.text()
