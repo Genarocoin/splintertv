@@ -1,0 +1,53 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Bubblewrap CLI
+        run: npm install -g @bubblewrap/cli
+
+      - name: Generate signing key
+        run: |
+          keytool -genkeypair -v -keystore splinter.jks \
+            -alias splinter -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass splinter123 -keypass splinter123 \
+            -dname "CN=SplinterTV, OU=Dev, O=SplinterTV, C=US"
+
+      - name: Init Bubblewrap project
+        run: |
+          mkdir -p ~/btp && cd ~/btp
+          bubblewrap init \
+            --manifest https://splintertv.onrender.com/static/manifest.json \
+            --package-id com.splintertv.app \
+            --app-name "Splinter TV" \
+            --launcher-name "SplinterTV" \
+            --display-mode standalone \
+            --orientation landscape \
+            --theme-color "#e94560" \
+            --background-color "#1a1a3e" \
+            --signing-key-store $HOME/splinter.jks \
+            --signing-key-store-pass splinter123 \
+            --signing-key-alias splinter \
+            --signing-key-pass splinter123 \
+            --skipPwaValidation
+
+      - name: Build APK
+        run: cd ~/btp && bubblewrap build --skipPwaValidation
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SplinterTV-APK
+          path: ~/btp/app-release-signed.apk
