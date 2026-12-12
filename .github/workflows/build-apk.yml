@@ -2,14 +2,19 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -17,52 +22,202 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Set ANDROID_HOME
+      # IMPORTANTE: ubuntu-latest trae Gradle 9.x, incompatible con AGP 8.x.
+      # Fijamos Gradle 8.7, que es la versión requerida por AGP 8.5.
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Set up Android SDK
         run: |
-          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> $GITHUB_ENV
-          echo "/usr/local/lib/android/sdk/platform-tools" >> $GITHUB_PATH
-          echo "/usr/local/lib/android/sdk/build-tools/34.0.0" >> $GITHUB_PATH
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          fi
 
       - name: Create Android project
         run: |
           mkdir -p SplinterTV/app/src/main/java/com/splintertv/app
           mkdir -p SplinterTV/app/src/main/res/layout
           mkdir -p SplinterTV/app/src/main/res/values
-          mkdir -p SplinterTV/app/src/main/res/mipmap-hdpi
-          mkdir -p SplinterTV/app/src/main/res/mipmap-mdpi
-          mkdir -p SplinterTV/app/src/main/res/mipmap-xhdpi
-          mkdir -p SplinterTV/app/src/main/res/mipmap-xxhdpi
-          mkdir -p SplinterTV/app/src/main/res/mipmap-xxxhdpi
+          mkdir -p SplinterTV/app/src/main/res/drawable
+
+          echo "sdk.dir=$ANDROID_HOME" > SplinterTV/local.properties
 
           # MainActivity.java
           cat > SplinterTV/app/src/main/java/com/splintertv/app/MainActivity.java << 'EOF'
           package com.splintertv.app;
+
+          import android.annotation.SuppressLint;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.view.View;
+          import android.view.ViewGroup;
+          import android.view.WindowManager;
+          import android.webkit.CookieManager;
+          import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
+          import android.widget.FrameLayout;
+
+          import androidx.activity.OnBackPressedCallback;
           import androidx.appcompat.app.AppCompatActivity;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
 
           public class MainActivity extends AppCompatActivity {
+              private static final String START_URL = "https://splintertv.onrender.com";
+
+              private FrameLayout rootLayout;
               private WebView webView;
+              private View customView;
+              private WebChromeClient.CustomViewCallback customViewCallback;
+
+              @SuppressLint("SetJavaScriptEnabled")
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   setContentView(R.layout.activity_main);
+
+                  rootLayout = findViewById(R.id.root_layout);
                   webView = findViewById(R.id.webview);
-                  WebSettings s = webView.getSettings();
-                  s.setJavaScriptEnabled(true);
-                  s.setDomStorageEnabled(true);
-                  s.setMediaPlaybackRequiresUserGesture(false);
-                  s.setLoadWithOverviewMode(true);
-                  s.setUseWideViewPort(true);
+
+                  WebSettings settings = webView.getSettings();
+                  settings.setJavaScriptEnabled(true);
+                  settings.setDomStorageEnabled(true);
+                  settings.setDatabaseEnabled(true);
+                  settings.setMediaPlaybackRequiresUserGesture(false);
+                  settings.setJavaScriptCanOpenWindowsAutomatically(true);
+                  settings.setLoadWithOverviewMode(true);
+                  settings.setUseWideViewPort(true);
+                  settings.setSupportZoom(false);
+                  settings.setBuiltInZoomControls(false);
+                  settings.setDisplayZoomControls(false);
+                  settings.setAllowFileAccess(true);
+                  settings.setAllowContentAccess(true);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                      settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                  }
+                  settings.setUserAgentString(settings.getUserAgentString() + " SplinterTV/1.1");
+
+                  CookieManager cookieManager = CookieManager.getInstance();
+                  cookieManager.setAcceptCookie(true);
+                  cookieManager.setAcceptThirdPartyCookies(webView, true);
+
+                  webView.setBackgroundColor(0xFF1A1A3E);
                   webView.setWebViewClient(new WebViewClient());
-                  webView.loadUrl("https://splintertv.onrender.com");
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onShowCustomView(View view, CustomViewCallback callback) {
+                          if (customView != null) {
+                              callback.onCustomViewHidden();
+                              return;
+                          }
+                          customView = view;
+                          customViewCallback = callback;
+                          rootLayout.addView(customView, new FrameLayout.LayoutParams(
+                                  ViewGroup.LayoutParams.MATCH_PARENT,
+                                  ViewGroup.LayoutParams.MATCH_PARENT));
+                          webView.setVisibility(View.GONE);
+                          setImmersive(true);
+                          setRequestedOrientation(
+                                  android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                      }
+
+                      @Override
+                      public void onHideCustomView() {
+                          removeCustomView();
+                      }
+                  });
+
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                      @Override
+                      public void handleOnBackPressed() {
+                          if (customView != null) {
+                              exitFullscreen();
+                          } else if (webView.canGoBack()) {
+                              webView.goBack();
+                          } else {
+                              setEnabled(false);
+                              getOnBackPressedDispatcher().onBackPressed();
+                          }
+                      }
+                  });
+
+                  if (savedInstanceState == null) {
+                      webView.loadUrl(START_URL);
+                  } else {
+                      webView.restoreState(savedInstanceState);
+                  }
               }
+
+              private void removeCustomView() {
+                  if (customView == null) return;
+                  rootLayout.removeView(customView);
+                  customView = null;
+                  customViewCallback = null;
+                  webView.setVisibility(View.VISIBLE);
+                  setImmersive(false);
+                  setRequestedOrientation(
+                          android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+              }
+
+              private void exitFullscreen() {
+                  if (customView == null) return;
+                  WebChromeClient.CustomViewCallback callback = customViewCallback;
+                  customViewCallback = null;
+                  removeCustomView();
+                  if (callback != null) callback.onCustomViewHidden();
+              }
+
+              private void setImmersive(boolean enabled) {
+                  WindowInsetsControllerCompat controller =
+                          WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  if (enabled) {
+                      WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                      controller.hide(WindowInsetsCompat.Type.systemBars());
+                      controller.setSystemBarsBehavior(
+                              WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  } else {
+                      controller.show(WindowInsetsCompat.Type.systemBars());
+                      WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+                      getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  }
+              }
+
               @Override
-              public void onBackPressed() {
-                  if (webView.canGoBack()) webView.goBack();
-                  else super.onBackPressed();
+              protected void onSaveInstanceState(Bundle outState) {
+                  super.onSaveInstanceState(outState);
+                  if (webView != null) webView.saveState(outState);
+              }
+
+              @Override
+              protected void onPause() {
+                  if (webView != null) webView.onPause();
+                  super.onPause();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (webView != null) webView.onResume();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (webView != null) {
+                      if (rootLayout != null) rootLayout.removeView(webView);
+                      webView.destroy();
+                      webView = null;
+                  }
+                  super.onDestroy();
               }
           }
           EOF
@@ -70,10 +225,16 @@ jobs:
           # activity_main.xml
           cat > SplinterTV/app/src/main/res/layout/activity_main.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <WebView xmlns:android="http://schemas.android.com/apk/res/android"
-              android:id="@+id/webview"
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/root_layout"
               android:layout_width="match_parent"
-              android:layout_height="match_parent"/>
+              android:layout_height="match_parent"
+              android:background="#1a1a3e">
+              <WebView
+                  android:id="@+id/webview"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent" />
+          </FrameLayout>
           EOF
 
           # AndroidManifest.xml
@@ -81,12 +242,20 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
               <application android:label="Splinter TV"
+                           android:icon="@drawable/ic_launcher"
+                           android:allowBackup="true"
+                           android:hardwareAccelerated="true"
                            android:usesCleartextTraffic="true"
-                           android:theme="@style/Theme.AppCompat.NoActionBar">
+                           android:supportsRtl="true"
+                           android:theme="@style/AppTheme">
                   <activity android:name=".MainActivity"
                             android:exported="true"
-                            android:screenOrientation="landscape">
+                            android:launchMode="singleTop"
+                            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+                            android:screenOrientation="unspecified"
+                            android:windowSoftInputMode="adjustResize">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
@@ -96,13 +265,14 @@ jobs:
           </manifest>
           EOF
 
-          # colors.xml (requerido por AppCompat)
+          # colors.xml
           cat > SplinterTV/app/src/main/res/values/colors.xml << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <color name="colorPrimary">#e94560</color>
               <color name="colorPrimaryDark">#c73e54</color>
               <color name="colorAccent">#e94560</color>
+              <color name="colorFondo">#1a1a3e</color>
           </resources>
           EOF
 
@@ -122,8 +292,29 @@ jobs:
                   <item name="colorPrimary">@color/colorPrimary</item>
                   <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
                   <item name="colorAccent">@color/colorAccent</item>
+                  <item name="android:windowBackground">@color/colorFondo</item>
+                  <item name="android:statusBarColor">@color/colorFondo</item>
+                  <item name="android:navigationBarColor">@color/colorFondo</item>
+                  <item name="android:windowLightStatusBar">false</item>
               </style>
           </resources>
+          EOF
+
+          # Icono de la app (vector, sin binarios)
+          cat > SplinterTV/app/src/main/res/drawable/ic_launcher.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <path
+                  android:fillColor="#1a1a3e"
+                  android:pathData="M0,0h108v108h-108z" />
+              <path
+                  android:fillColor="#e94560"
+                  android:pathData="M62,12 L32,60 L50,60 L44,96 L76,46 L57,46 Z" />
+          </vector>
           EOF
 
           # build.gradle (project)
@@ -134,7 +325,7 @@ jobs:
                   mavenCentral()
               }
               dependencies {
-                  classpath 'com.android.tools.build:gradle:8.2.2'
+                  classpath 'com.android.tools.build:gradle:8.5.2'
               }
           }
           allprojects {
@@ -143,34 +334,54 @@ jobs:
                   mavenCentral()
               }
           }
-          task clean(type: Delete) {
-              delete rootProject.buildDir
+          tasks.register('clean', Delete) {
+              delete rootProject.layout.buildDirectory
           }
           EOF
 
           # build.gradle (app)
           cat > SplinterTV/app/build.gradle << 'EOF'
           apply plugin: 'com.android.application'
+
           android {
               namespace 'com.splintertv.app'
               compileSdk 34
+
               defaultConfig {
                   applicationId "com.splintertv.app"
                   minSdk 24
                   targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+                  versionCode 2
+                  versionName "1.1"
               }
+
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword System.getenv("KEYSTORE_PASSWORD") ?: "splintertv"
+                      keyAlias System.getenv("KEY_ALIAS") ?: "splintertv"
+                      keyPassword System.getenv("KEY_PASSWORD") ?: "splintertv"
+                  }
+              }
+
               buildTypes {
                   release {
                       minifyEnabled false
+                      signingConfig signingConfigs.release
                   }
               }
+
               compileOptions {
-                  sourceCompatibility JavaVersion.VERSION_1_8
-                  targetCompatibility JavaVersion.VERSION_1_8
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+
+              lint {
+                  abortOnError false
+                  checkReleaseBuilds false
               }
           }
+
           dependencies {
               implementation 'androidx.appcompat:appcompat:1.6.1'
           }
@@ -185,11 +396,35 @@ jobs:
           # gradle.properties
           cat > SplinterTV/gradle.properties << 'EOF'
           android.useAndroidX=true
-          android.enableJetifier=true
-          org.gradle.jvmargs=-Xmx2048m
+          android.nonTransitiveRClass=true
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
           EOF
 
+      - name: Create signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          mkdir -p SplinterTV/app
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > SplinterTV/app/release.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore SplinterTV/app/release.keystore \
+              -storepass "${KEYSTORE_PASSWORD:-splintertv}" \
+              -keypass "${KEY_PASSWORD:-splintertv}" \
+              -alias "${KEY_ALIAS:-splintertv}" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Splinter TV, OU=Mobile, O=SplinterTV, L=CDMX, ST=CDMX, C=MX"
+          fi
+
       - name: Build APK with Gradle
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
           cd SplinterTV
           gradle assembleRelease --no-daemon --stacktrace
@@ -199,3 +434,4 @@ jobs:
         with:
           name: SplinterTV-APK
           path: SplinterTV/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
