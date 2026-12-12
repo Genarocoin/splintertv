@@ -2,18 +2,16 @@ import asyncio
 import os
 import re
 import time
+import traceback
 from datetime import datetime
 
-from flask import Flask, render_template, request, redirect
+from flask import Flask, render_template, request, redirect, jsonify
 from bs4 import BeautifulSoup
 
 from anime_av1 import AnimeAV1Scraper
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
 
-# ============================================================
-# CONFIGURACIÓN
-# ============================================================
 DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves",
                "Viernes", "Sábado", "Domingo"]
 
@@ -31,15 +29,28 @@ _cache: dict[str, tuple[float, object]] = {}
 CACHE_TTL = 600
 
 
-# ============================================================
-# HELPERS
-# ============================================================
 def run_async(coro):
     return asyncio.run(coro)
 
 
 def ep_number(ep) -> int:
     return getattr(ep, "episode_number", None) or getattr(ep, "number", 0)
+
+
+def _err(e: Exception) -> str:
+    """Convierte cualquier excepción en un mensaje legible."""
+    tipo = type(e).__name__
+    msg = str(e).strip()
+    if not msg:
+        # asyncio.TimeoutError y algunos errores de aiohttp tienen str() vacío
+        msg = {
+            "TimeoutError": "Tiempo de espera agotado (el sitio no responde)",
+            "ServerTimeoutError": "El servidor no respondió a tiempo",
+            "ClientConnectorError": "No se pudo conectar al sitio (¿IP bloqueada?)",
+            "ClientSSLError": "Error de SSL/TLS",
+            "ClientResponseError": "Respuesta HTTP de error",
+        }.get(tipo, f"({tipo} sin mensaje)")
+    return f"{tipo}: {msg}"
 
 
 def _extract_script(html: str, marker: str) -> str | None:
@@ -78,9 +89,6 @@ def _extract_balanced_objects(text: str, start: int) -> list[str]:
     return objects
 
 
-# ============================================================
-# PARSERS
-# ============================================================
 def parse_audio_sections(script: str | None, field: str) -> dict:
     if not script:
         return {}
@@ -95,7 +103,6 @@ def parse_audio_sections(script: str | None, field: str) -> dict:
     obj = _balanced(script, i, "{", "}")
     if not obj:
         return {}
-
     out: dict[str, list] = {}
     for m in re.finditer(r'([A-Za-z][A-Za-z0-9_]{1,9})\s*:\s*\[', obj):
         key = m.group(1).upper()
@@ -123,7 +130,6 @@ def parse_schedule_items(html: str) -> list:
     arr = _balanced(script, i, "[", "]")
     if not arr:
         return []
-
     objects = _extract_balanced_objects(arr, 0)
     items = []
     for obj in objects:
@@ -133,27 +139,23 @@ def parse_schedule_items(html: str) -> list:
         m_type = re.search(r'type:\s*(\d+)', obj)
         m_date = re.search(r'createdAt:\s*"([^"]+)"', obj)
         m_status = re.search(r'status:\s*(\d+)', obj)
-        m_ep_time = re.search(r'latestEpisode.*?createdAt:\s*"([^"]+)"', obj)
         m_poster = (
             re.search(r'poster:\s*"([^"]+)"', obj) or
             re.search(r'image:\s*"([^"]+)"', obj) or
             re.search(r'cover:\s*"([^"]+)"', obj) or
             re.search(r'thumbnail:\s*"([^"]+)"', obj)
         )
-
         dt = None
         if m_date:
             try:
                 dt = datetime.fromisoformat(m_date.group(1).replace("+00:00", ""))
             except ValueError:
                 pass
-
         anime_id = m_slug.group(1) if m_slug else (m_id.group(1) if m_id else None)
         type_map = {1: "TV Anime", 2: "Película", 3: "OVA", 4: "ONA", 5: "Especial"}
         anime_type = type_map.get(int(m_type.group(1)) if m_type else 1, "TV Anime")
         status_map = {1: "Emitido", 2: "Retrasado", 3: "Próximamente"}
         ep_status = status_map.get(int(m_status.group(1)) if m_status else 1, "Emitido")
-
         poster_url = ""
         if m_poster:
             poster_url = m_poster.group(1)
@@ -161,7 +163,6 @@ def parse_schedule_items(html: str) -> list:
                 poster_url = "https://animeav1.com" + poster_url
         if not poster_url and m_id:
             poster_url = f"https://cdn.animeav1.com/covers/{m_id.group(1)}.jpg"
-
         if anime_id:
             items.append({
                 "id": anime_id,
@@ -170,7 +171,6 @@ def parse_schedule_items(html: str) -> list:
                 "type": anime_type,
                 "date": dt,
                 "ep_status": ep_status,
-                "ep_time": m_ep_time.group(1) if m_ep_time else None,
             })
     return items
 
@@ -179,17 +179,13 @@ def parse_latest_anime_from_catalogo(html: str) -> list:
     from anime_av1 import AnimeAV1Parser
     try:
         parsed = AnimeAV1Parser.parse_search_results(html)
-        animes = []
-        for a in parsed:
-            animes.append({
-                "id": a.id,
-                "title": a.title,
-                "poster": a.poster or "",
-                "type": a.type.value if hasattr(a.type, "value") else str(a.type),
-            })
-        return animes
+        return [{
+            "id": a.id, "title": a.title,
+            "poster": a.poster or "",
+            "type": a.type if isinstance(a.type, str) else getattr(a.type, "value", str(a.type)),
+        } for a in parsed]
     except Exception as e:
-        print(f"Error al parsear catálogo: {e}")
+        print(f"Error parseando catálogo: {_err(e)}")
         return []
 
 
@@ -203,6 +199,32 @@ def seleccionar_mejor_servidor(servers: list) -> dict | None:
         if s["server"] not in SERVIDORES_NO_EMBEBIBLES:
             return s
     return servers[0]
+
+
+# ============================================================
+# ENDPOINT DE DIAGNÓSTICO
+# ============================================================
+@app.route('/debug')
+def debug():
+    """Prueba la conectividad con AnimeAV1 y muestra el error real."""
+    async def test():
+        try:
+            async with AnimeAV1Scraper() as s:
+                html = await s._get_text("catalogo", {"page": 1})
+                return {
+                    "ok": True,
+                    "longitud_html": len(html),
+                    "tiene_sveltekit": "__sveltekit_" in html,
+                    "primeros_200": html[:200],
+                }
+        except Exception as e:
+            return {
+                "ok": False,
+                "tipo": type(e).__name__,
+                "mensaje": _err(e),
+                "traceback": traceback.format_exc(),
+            }
+    return jsonify(run_async(test()))
 
 
 # ============================================================
@@ -225,7 +247,7 @@ def index():
         async def fetch():
             nonlocal emitidos_hoy, programados_hoy, fallback
             async with AnimeAV1Scraper() as scraper:
-                html = await scraper.http.get("horario")
+                html = await scraper._get_text("horario")
                 items = parse_schedule_items(html)
                 for it in items:
                     if not it["date"]:
@@ -236,16 +258,16 @@ def index():
                         programados_hoy.append(it)
                 emitidos_hoy.sort(key=lambda x: x["date"], reverse=True)
                 programados_hoy.sort(key=lambda x: x["date"], reverse=True)
-
                 if not emitidos_hoy and not programados_hoy:
-                    html_cat = await scraper.http.get("catalogo", params={"page": 1})
+                    html_cat = await scraper._get_text("catalogo", {"page": 1})
                     fallback = parse_latest_anime_from_catalogo(html_cat)[:16]
 
         try:
             run_async(fetch())
             _cache[cache_key] = (time.time(), (emitidos_hoy, programados_hoy, fallback))
         except Exception as e:
-            error = f"Error al cargar inicio: {e}"
+            error = f"Error al cargar inicio: {_err(e)}"
+            traceback.print_exc()
 
     return render_template('index.html',
                            emitidos_hoy=emitidos_hoy,
@@ -277,12 +299,12 @@ def catalogo():
         async def fetch():
             nonlocal total_pages
             async with AnimeAV1Scraper() as scraper:
+                from anime_av1 import AnimeAV1Parser
                 if not q:
                     params = {"page": page}
                     if status:
                         params["status"] = status
-                    html = await scraper.http.get("catalogo", params=params)
-                    from anime_av1 import AnimeAV1Parser
+                    html = await scraper._get_text("catalogo", params)
                     parsed = AnimeAV1Parser.parse_search_results(html)
                     total_pages = AnimeAV1Parser.parse_total_pages(html)
                     if total_pages <= page and len(parsed) >= 12:
@@ -305,7 +327,8 @@ def catalogo():
             run_async(fetch())
             _cache[cache_key] = (time.time(), (animes, total_pages))
         except Exception as e:
-            error = f"Error: {e}"
+            error = f"Error: {_err(e)}"
+            traceback.print_exc()
 
     return render_template('catalogo.html', animes=animes, query=q,
                            status=status, page=page, total_pages=total_pages,
@@ -328,7 +351,7 @@ def horarios():
 
     async def fetch():
         async with AnimeAV1Scraper() as s:
-            html = await s.http.get("horario")
+            html = await s._get_text("horario")
         for item in parse_schedule_items(html):
             if not item["date"]:
                 continue
@@ -341,7 +364,8 @@ def horarios():
         run_async(fetch())
         _cache[cache_key] = (time.time(), dias)
     except Exception as e:
-        error = f"No se pudo cargar el horario: {e}"
+        error = f"No se pudo cargar el horario: {_err(e)}"
+        traceback.print_exc()
 
     return render_template('horarios.html', dias=dias,
                            hoy=DIAS_SEMANA[ahora.weekday()],
@@ -374,7 +398,7 @@ def ver(anime_id):
                 "is_finished": info.is_finished,
                 "next": info.next_episode_date,
                 "episodes": sorted(ep_number(e) for e in info.episodes),
-                "related": [{"id": r.id, "title": r.title, "type": r.type.value}
+                "related": [{"id": r.id, "title": r.title, "type": r.type}
                             for r in info.related_info if r.id],
             })
             if not ctx["episodes"]:
@@ -389,18 +413,11 @@ def ver(anime_id):
                 cur = min(ctx["episodes"], key=lambda n: abs(n - cur))
             ctx["ep"] = cur
 
-            html = await scraper.http.get(f"media/{anime_id}/{cur}")
+            html = await scraper._get_text(f"media/{anime_id}/{cur}")
             script = (_extract_script(html, "downloads:") or
                       _extract_script(html, "embeds:"))
             embeds = parse_audio_sections(script, "embeds")
             downloads = parse_audio_sections(script, "downloads")
-
-            if not embeds:
-                try:
-                    res = await scraper.get_iframe_download_links(anime_id, episode_number=cur)
-                    embeds = {"SUB": [{"server": l.server, "url": l.url} for l in res.download_links]}
-                except Exception:
-                    pass
 
             ctx["audios"] = list(embeds.keys()) or list(downloads.keys())
             if not ctx["audios"]:
@@ -435,7 +452,8 @@ def ver(anime_id):
     try:
         run_async(fetch())
     except Exception as e:
-        ctx["error"] = f"Error: {e}"
+        ctx["error"] = f"Error: {_err(e)}"
+        traceback.print_exc()
 
     return render_template('ver.html', ctx=ctx, anime_id=anime_id,
                            AUDIO_LABELS=AUDIO_LABELS,
@@ -448,9 +466,6 @@ def favoritos():
     return render_template('favoritos.html', color_fondo=COLOR_FONDO)
 
 
-# ============================================================
-# INICIO (compatible con Render y Termux)
-# ============================================================
 def run_server():
     port = int(os.environ.get("PORT", 8000))
     app.run(host="0.0.0.0", port=port, debug=False, threaded=True)
