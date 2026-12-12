@@ -2,10 +2,10 @@
   "name": "Splinter TV",
   "short_name": "SplinterTV",
   "description": "Ver anime online gratis",
-  "start_url": "https://splintertv.onrender.com/",
-  "scope": "https://splintertv.onrender.com/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#1a1a3e",
   "theme_color": "#e94560",
   "icons": [
