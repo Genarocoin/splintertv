@@ -111,5 +111,10 @@
 
     <script src="/static/js/app.js"></script>
     {% block extra_js %}{% endblock %}
+    <script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/static/sw.js');
+  }
+</script>
 </body>
 </html>
